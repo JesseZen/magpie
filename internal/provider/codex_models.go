@@ -1034,12 +1034,25 @@ func codexListedIf(shown []Entry, members func(id string) []Member, listed func(
 			continue
 		}
 		m := catalog.Model{ID: e.ID, Name: labels[i], Efforts: CodexEfforts(e), Images: e.Images || seen, Context: e.Context, AgentsV2: e.AgentsV2, Codex: e.Codex, Apart: apart[i]}
+		m.SupportsResponsesLite = CodexResponsesLite(e)
 		m.Compact = CompactFor(s, e, find)
 		CodexTiersWith(&m, e, members, ultra)
 		CodexSeals(&m, e, members)
 		ms = append(ms, m)
 	}
 	return ms
+}
+
+// HarborResponsesLiteModel is the single-provider route verified with
+// Codex's Responses Lite wire format.
+const HarborResponsesLiteModel = "aihub/gpt-6.2-sol"
+
+// CodexResponsesLite reports whether this configured route preserves
+// the original Codex request and serves the verified model.
+func CodexResponsesLite(e Entry) bool {
+	return e.ID == HarborResponsesLiteModel && e.Group == "" &&
+		e.Provider != nil && e.Provider.ID == "aihub" && e.Provider.Account == nil &&
+		e.Provider.CodexAsSent && e.Provider.Native(e.Model) == Responses && e.Model == "gpt-6.2-sol"
 }
 
 // codexUnknownLevels are the levels Codex is offered on a model magpie
