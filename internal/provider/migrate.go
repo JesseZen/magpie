@@ -1052,6 +1052,9 @@ func MoveRetiring(ctx context.Context) map[string]error {
 	}
 	out := map[string]error{}
 	for _, id := range retiring() {
+		if settings.AntigravityIsolation() && IsBlockedAntigravityID(id) {
+			continue
+		}
 		m, ok := MigrationOf(id)
 		switch {
 		case ok && m.State == MovePlugin:
@@ -1092,6 +1095,9 @@ func HandOver(ctx context.Context, accounts bool) map[string]error {
 	var pps []plugin.Provider
 	asked := false
 	for _, id := range MovableIDs() {
+		if settings.AntigravityIsolation() && IsBlockedAntigravityID(id) {
+			continue
+		}
 		mv := movers[id]
 		m, ok := MigrationOf(id)
 		if ok && m.State == MoveRemoved {
@@ -1148,6 +1154,9 @@ func pluginReady(mv *mover) bool {
 // left as it is.
 func keepMovedCurrent(ctx context.Context) {
 	for _, id := range OnPlugins() {
+		if settings.AntigravityIsolation() && IsBlockedAntigravityID(id) {
+			continue
+		}
 		mv := movers[id]
 		if mv.min == "" {
 			continue

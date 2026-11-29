@@ -1136,7 +1136,7 @@ func (s *Server) routes() *routeMux {
 	// Claude Desktop's third-party gateway looks for one here before it
 	// takes the address
 	mux.HandleFunc("GET /api/hello", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, 200, map[string]any{"name": "magpie", "version": Version})
+		writeJSON(w, 200, map[string]any{"name": "magpie", "version": Version, "codex_caller_only": settings.CodexCallerOnly(), "codex_profile_isolation": settings.CodexCallerOnly(), "codex_responses_lite": true, "antigravity_isolation": settings.AntigravityIsolation()})
 	})
 	// the Ollama API's model routes, for a client that takes a custom
 	// endpoint only as an Ollama server (ollama.go)
@@ -1325,7 +1325,7 @@ func (s *Server) info(w http.ResponseWriter, r *http.Request) {
 	// which process serves, for another magpie on this computer to name it
 	// on its Routing page (#2606); not told to another machine
 	if local(r) {
-		out["pid"], out["serves"] = os.Getpid(), Serves
+		out["pid"], out["serves"], out["antigravity_isolation"] = os.Getpid(), Serves, settings.AntigravityIsolation()
 	}
 	// its MCP router has a server to give, for another magpie that has
 	// this one as a Remote magpie to give it a server of its own
@@ -2040,6 +2040,9 @@ func (s *Server) listModels(w http.ResponseWriter, r *http.Request) {
 			discovers, who := !magpie && claudeCodeDiscovers(r), access.Caller(r.Context())
 			for i, e := range rows {
 				m := modelObject(e)
+				if provider.CodexResponsesLite(e) {
+					m["magpie_codex_responses_lite"] = true
+				}
 				toolsTold(m, e)
 				id, bare := ids[i]
 				if bare {
@@ -4798,7 +4801,14 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 					defer release()
 					defer hw.watch()()
 					defer notePhase(ctx, "upstream")()
-					call.Status, call.Error = s.attempt(hw, r.WithContext(ctx), from, c.p, c.model, attemptBody, &call)
+					p := c.p
+					if from == provider.Responses && !isGroup && fromCodex(r.Header) &&
+						strings.EqualFold(r.Header.Get(liteHeader), "true") &&
+						provider.CodexResponsesLite(provider.Entry{ID: askedFor, Model: c.model, Provider: &p}) {
+						// Reuse the configured as-sent transport for this attempt only.
+						p.CodexAsSent = true
+					}
+					call.Status, call.Error = s.attempt(hw, r.WithContext(ctx), from, p, c.model, attemptBody, &call)
 				}()
 			}
 			stop()
@@ -6678,6 +6688,9 @@ func (s *Server) forward(ctx context.Context, p provider.Provider, to provider.P
 
 // forwardOnce is one request to the provider, as forward makes it.
 func (s *Server) forwardOnce(ctx context.Context, p provider.Provider, to provider.Protocol, path string, body []byte, in http.Header) (*http.Response, error) {
+	if ctx.Value(callerOnlyKey{}) != nil && p.Account != nil && p.Account.Agent == "codex" {
+		return nil, errors.New("Codex account-pool models are unavailable in caller-only mode; choose an official model directly")
+	}
 	reqCtx := ctx
 	ctx = s.metered(p.Via(ctx), p, "")
 	body = deepseekToolPatterns(p, to, body)

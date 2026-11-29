@@ -55,7 +55,12 @@ func (s *Server) codexCatalog(w http.ResponseWriter, r *http.Request) {
 	defer provider.Hold()()
 	shown, _ := provider.CatalogFor("codex")
 	ms := provider.CodexCatalog(keyListed(r, shown, provider.ModelOff("codex")))
+	lite := r.URL.Query().Get("responses_format") == "lite"
 	head, tail := []byte(`{"models":[`), []byte("]}\n")
+	if lite {
+		head = []byte(`{"magpie_responses_format":"lite","models":[`)
+		w.Header().Set("Cache-Control", "no-store")
+	}
 	var b bytes.Buffer
 	b.Write(head)
 	n, out := 0, 0
@@ -66,7 +71,7 @@ func (s *Server) codexCatalog(w http.ResponseWriter, r *http.Request) {
 	// the Codex app reads the first 100 alone (codexcat.AppList): a ChatGPT
 	// account's own models and the ones this key's Codex used are among
 	// them, and kept when the end is cut
-	entries := codexcat.Entries(ms, 0)
+	entries := codexcat.EntriesForFormat(ms, 0, lite)
 	codexcat.FitOwn(entries, usage.CodexUsedBy(access.Caller(r.Context()).KeyID), codexcat.OwnIn(ms))
 	for _, e := range entries {
 		var one bytes.Buffer

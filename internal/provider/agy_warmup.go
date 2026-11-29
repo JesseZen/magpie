@@ -157,6 +157,9 @@ func agyModels() []string {
 // agyWarmUsableLogins is the agy-cli accounts' readings, but the ones whose
 // sign-in lapsed.
 func agyWarmUsableLogins(ctx context.Context) map[string]SubscriptionQuota {
+	if settings.AntigravityIsolation() {
+		return nil
+	}
 	u := LoginUsage(ctx, agyCLIID)
 	for _, l := range Logins(agyCLIID) {
 		if l.Lapsed != "" {
@@ -239,6 +242,9 @@ func agyWarmer(a *agyWarm) codexWarmer {
 // There is no time of day for them: Google's 5-hour windows aren't kept to
 // one, as Codex's and Claude's daily warm-ups are.
 func KeepAgyWindowsWarm(ctx context.Context) {
+	if settings.AntigravityIsolation() {
+		return
+	}
 	keepWarm(ctx, agyCLIID, agyWarmer(newAgyWarm()), func() (string, []string) { return settings.Load().AgyWarmup, nil })
 }
 

@@ -130,6 +130,8 @@ type Model struct {
 	// (gateway Request.Tier): Codex offers it the tiers of its own entry
 	// for the same model, Fast on another GPT model.
 	OwnTier bool `json:",omitempty"`
+	// SupportsResponsesLite is a local, single-provider capability.
+	SupportsResponsesLite bool `json:"-"`
 	// CodexFast is set on a GPT model a ChatGPT account serves itself, not
 	// through a routing group: one Codex's /fast (service_tier "priority")
 	// is asked of, which OpenCode is offered as fast variants (#2379).

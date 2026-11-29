@@ -997,6 +997,47 @@ func All() []Provider {
 // model's price and a value resolved each copied every provider, every
 // account's keys and headers, to read one (~15 MB in 2 minutes of an
 // idle magpie with its window open).
+func isBlockedAntigravityBase(base string) bool {
+	return base == "antigravity" ||
+		base == "agy-cli" ||
+		base == "antigravity-plugin" ||
+		strings.HasPrefix(base, "antigravity-") ||
+		strings.HasPrefix(base, "agy-cli-")
+}
+
+// IsBlockedAntigravityID reports whether an ID, model route, or plugin spec
+// targets Antigravity or its CLI/plugin wrappers.
+func IsBlockedAntigravityID(id string) bool {
+	trimmed := strings.ToLower(strings.TrimSpace(id))
+	if trimmed == "" {
+		return false
+	}
+	if strings.Contains(trimmed, "opencode-agy-cli-auth") || strings.Contains(trimmed, "opencode-antigravity-auth") {
+		return true
+	}
+	if isBlockedAntigravityBase(trimmed) {
+		return true
+	}
+	prefix, _, ok := strings.Cut(trimmed, "/")
+	if ok && isBlockedAntigravityBase(prefix) {
+		return true
+	}
+	return false
+}
+
+// IsBlockedAntigravity reports whether p is an Antigravity provider or account.
+func IsBlockedAntigravity(p Provider) bool {
+	if IsBlockedAntigravityID(p.ID) || IsBlockedAntigravityID(p.Preset) {
+		return true
+	}
+	for _, prev := range p.Was {
+		if IsBlockedAntigravityID(prev) {
+			return true
+		}
+	}
+	return p.Account != nil && IsBlockedAntigravityID(p.Account.Agent)
+}
+
 func sharedAll() []Provider {
 	held := heldOf("all", allProviders)
 	// asked once, from the settings a held look has read already: asked for
@@ -1004,11 +1045,18 @@ func sharedAll() []Provider {
 	// model's price (agent.magpieModels, the GUI's drift every 15s and dsh's
 	// round every 30s), most of an idle magpie's CPU (xsw on Discord)
 	off := sync.OnceValue(func() bool { return settings.AccountDiscoveryOffIn(heldSettings()) })
+	isolateAGY := settings.AntigravityIsolation()
+	drop := func(p Provider) bool {
+		if isolateAGY && IsBlockedAntigravity(p) {
+			return true
+		}
+		return p.Account != nil && off() && !p.publicAccount()
+	}
 	for i, p := range held {
-		if p.Account != nil && off() && !p.publicAccount() {
+		if drop(p) {
 			out := held[:i:i] // the first append copies
 			for _, p := range held[i+1:] {
-				if p.Account == nil || p.publicAccount() {
+				if !drop(p) {
 					out = append(out, p)
 				}
 			}

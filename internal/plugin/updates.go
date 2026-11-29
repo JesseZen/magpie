@@ -212,6 +212,9 @@ func CheckUpdates(ctx context.Context) (Updates, error) {
 	var es, gits []Entry
 	var names []string
 	for _, e := range Load().Plugins {
+		if settings.AntigravityIsolation() && IsBlockedAntigravity(e.Spec) {
+			continue
+		}
 		// a git one's package may be on npm too, as someone else's: its
 		// repository is asked instead
 		if IsGit(e.Spec) && !e.Off {
@@ -292,6 +295,9 @@ func InstallMissing(ctx context.Context) (int, error) {
 	n := 0
 	var errs []error
 	for _, e := range Load().Plugins {
+		if settings.AntigravityIsolation() && IsBlockedAntigravity(e.Spec) {
+			continue
+		}
 		if IsPath(e.Spec) || Installed(e.Spec) != "" {
 			continue
 		}

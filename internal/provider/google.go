@@ -42,6 +42,7 @@ import (
 	"github.com/yetone/magpie/internal/catalog"
 	"github.com/yetone/magpie/internal/edit"
 	"github.com/yetone/magpie/internal/probelog"
+	"github.com/yetone/magpie/internal/settings"
 )
 
 // CodeAssist is Google's Code Assist API, which magpie only speaks
@@ -240,6 +241,9 @@ func googleLogins(agent string) []googleLogin {
 // googleSavedLogins lists an app's saved accounts, the first in use first,
 // served or not: its mover reads them to carry them over.
 func googleSavedLogins(agent string) []googleLogin {
+	if settings.AntigravityIsolation() && IsBlockedAntigravityID(agent) {
+		return nil
+	}
 	own, hasOwn := googleAccount{}, false
 	if agent == "gemini" {
 		own, hasOwn = geminiOwnLogin()

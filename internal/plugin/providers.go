@@ -562,7 +562,29 @@ func keepListed(ps, last []Provider) []Provider {
 // update, its files gone, Bun refusing it) keeps its providers, their
 // accounts and what moved onto them in sight, its requests failing with
 // why, rather than going as if it were removed.
+// IsBlockedAntigravity reports whether a plugin provider ID or npm spec
+// targets Antigravity or its CLI/plugin wrappers.
+func IsBlockedAntigravity(idOrSpec string) bool {
+	trimmed := strings.ToLower(strings.TrimSpace(idOrSpec))
+	if trimmed == "" {
+		return false
+	}
+	if strings.Contains(trimmed, "opencode-agy-cli-auth") || strings.Contains(trimmed, "opencode-antigravity-auth") {
+		return true
+	}
+	base := ProviderOf(trimmed)
+	if slash, _, ok := strings.Cut(base, "/"); ok {
+		base = slash
+	}
+	return base == "antigravity" ||
+		base == "agy-cli" ||
+		base == "antigravity-plugin" ||
+		strings.HasPrefix(base, "antigravity-") ||
+		strings.HasPrefix(base, "agy-cli-")
+}
+
 func keepUnloaded(ps, last []Provider) []Provider {
+	isolateAGY := settings.AntigravityIsolation()
 	if last == nil {
 		if b, err := steady.ReadFile(providersPath()); err == nil {
 			_ = json.Unmarshal(b, &last)
@@ -577,6 +599,9 @@ func keepUnloaded(ps, last []Provider) []Provider {
 		installed[e.Spec] = true
 	}
 	for _, p := range last {
+		if isolateAGY && (IsBlockedAntigravity(p.ID) || IsBlockedAntigravity(p.Spec)) {
+			continue
+		}
 		// a provider another plugin serves now (two plugins sign in to
 		// it, and the other was installed or picked for it) isn't kept as
 		// this one's too: it would be listed twice under one id
@@ -741,8 +766,9 @@ func Cached() []Provider {
 			on[e.Spec] = true
 		}
 	}
+	isolateAGY := settings.AntigravityIsolation()
 	for _, p := range ps {
-		if !on[p.Spec] {
+		if !on[p.Spec] || (isolateAGY && (IsBlockedAntigravity(p.ID) || IsBlockedAntigravity(p.Spec))) {
 			continue
 		}
 		was := p.Accounts
