@@ -223,13 +223,14 @@ type unroutedHold struct {
 	// agent is who it is shown as (callerFrom), read as it comes: the
 	// timers never read its headers, which withCaller and decodedBody
 	// change meanwhile
-	agent  string
-	w      *heldWriter
-	cancel context.CancelCauseFunc
-	asked  atomic.Value // string: the model it asked for, once read
-	shown  *Route       // under f.mu
-	ended  bool         // under f.mu: answered by magpie
-	over   bool         // under f.mu: its handler returned
+	agent     string
+	w         *heldWriter
+	cancel    context.CancelCauseFunc
+	asked     atomic.Value // string: the model it asked for, once read
+	shown     *Route       // under f.mu
+	ended     bool         // under f.mu: answered by magpie
+	over      bool         // under f.mu: its handler returned
+	forwarded bool         // under f.mu: handed to its upstream
 	// saved is closed once giveUp, having answered, has written its
 	// report: a test waits for it before its temp HOME goes
 	saved chan struct{}
@@ -399,6 +400,32 @@ func noteWait(ctx context.Context, kind string) (done func()) {
 		return func() {}
 	}
 	return u.wait(kind)
+}
+
+// noteUpstream ends the pre-route hold once the request is handed upstream.
+func noteUpstream(ctx context.Context) bool {
+	f := inflightOf(ctx)
+	if f == nil {
+		return true
+	}
+	f.mu.Lock()
+	u := f.unrouted
+	if u == nil {
+		f.mu.Unlock()
+		return true
+	}
+	if u.ended || u.over {
+		f.mu.Unlock()
+		return false
+	}
+	u.forwarded = true
+	shown := u.shown
+	u.shown = nil
+	f.mu.Unlock()
+	if shown != nil {
+		u.s.trace.drop(shown)
+	}
+	return true
 }
 
 // waitKind is the time a request spent in one kind of known wait: how
@@ -687,7 +714,7 @@ func (u *unroutedHold) show() {
 	f := u.f
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if len(f.begun) > 0 || u.shown != nil || u.ended || u.over {
+	if len(f.begun) > 0 || u.forwarded || u.shown != nil || u.ended || u.over {
 		return
 	}
 	u.showLocked()
@@ -724,7 +751,7 @@ func (u *unroutedHold) routed() (drop *Route) {
 func (u *unroutedHold) giveUp(unknown bool) {
 	f := u.f
 	f.mu.Lock()
-	if len(f.begun) > 0 || u.ended || u.over {
+	if len(f.begun) > 0 || u.forwarded || u.ended || u.over {
 		f.mu.Unlock()
 		return
 	}
@@ -759,7 +786,7 @@ func (u *unroutedHold) giveUp(unknown bool) {
 	// names it (#4200); out of f.mu, as it is a file written.
 	name, err := writeHeld(report)
 	f.mu.Lock()
-	if len(f.begun) > 0 || u.ended || u.over || !u.w.claim() {
+	if len(f.begun) > 0 || u.forwarded || u.ended || u.over || !u.w.claim() {
 		// routed, answered or let go meanwhile, or the handler is
 		// answering: the report is of nothing stopped
 		f.mu.Unlock()

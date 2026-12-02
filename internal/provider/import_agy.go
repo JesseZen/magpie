@@ -10,6 +10,7 @@ import (
 	"github.com/tidwall/jsonc"
 	"github.com/yetone/magpie/internal/edit"
 	"github.com/yetone/magpie/internal/proc"
+	"github.com/yetone/magpie/internal/settings"
 )
 
 // Antigravity's CLI, agy, on a Gemini API key of the user's own: with
@@ -38,6 +39,9 @@ func agySettingsPath() string {
 
 // agyEnv is a variable as agy started in a terminal has it.
 func agyEnv(k string) string {
+	if settings.AntigravityIsolation() {
+		return ""
+	}
 	if v := strings.TrimSpace(os.Getenv(k)); v != "" {
 		return v
 	}
@@ -45,6 +49,9 @@ func agyEnv(k string) string {
 }
 
 func readAgySettings(path string) ([]AppImport, error) {
+	if settings.AntigravityIsolation() {
+		return nil, nil
+	}
 	raw, err := edit.Read(path)
 	if err != nil {
 		return nil, err

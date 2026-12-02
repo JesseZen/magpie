@@ -215,7 +215,7 @@ func CatalogAt(ms []catalog.Model, effort string) []byte { return CatalogUsed(ms
 // and a ChatGPT account's own (ChatGPTOwn), kept where the Codex app reads
 // them (FitOwn).
 func CatalogUsed(ms []catalog.Model, effort string, used []string) []byte {
-	entries := entriesAt(ms, 0, effort)
+	entries := entriesAt(ms, 0, effort, false)
 	FitOwn(entries, used, OwnIn(ms))
 	out := struct {
 		Models []any `json:"models"`
@@ -330,12 +330,11 @@ type model struct {
 	// tokens before the first word (#258); with it, they are named in
 	// tool_search's description and handed over when searched for,
 	// as Codex does for its own models. Magpie serves the search to
-	// any model as a function (gateway/toolsearch.go). Code mode and
-	// Responses Lite stay off: the one has the model write JavaScript
-	// against Codex's tools, the other moves the tools and
-	// instructions into the input, neither for a model not trained on
-	// them.
-	SearchTool bool `json:"supports_search_tool"`
+	// any model as a function (gateway/toolsearch.go). Code mode stays off for generic models. Responses Lite
+	// moves tools and instructions into the input and requires explicit
+	// route support.
+	SearchTool       bool `json:"supports_search_tool"`
+	UseResponsesLite bool `json:"use_responses_lite,omitempty"`
 	// Required from Codex 0.147 (#298: without it the whole catalog
 	// fails to load); later Codex ask for parallel calls whatever it
 	// says, so it says what they do.
@@ -392,10 +391,15 @@ func deepSeek(id string) bool {
 // rest take Codex's defaults. A model's default effort is ModelDefault's
 // for the effort this machine's Codex starts new sessions at.
 func Entries(ms []catalog.Model, after int) []any {
-	return entriesAt(ms, after, NewSessionEffort())
+	return EntriesForFormat(ms, after, false)
 }
 
-func entriesAt(ms []catalog.Model, after int, effort string) []any {
+// EntriesForFormat enables Responses Lite on routes that explicitly support it.
+func EntriesForFormat(ms []catalog.Model, after int, responsesLite bool) []any {
+	return entriesAt(ms, after, NewSessionEffort(), responsesLite)
+}
+
+func entriesAt(ms []catalog.Model, after int, effort string, responsesLite bool) []any {
 	own := CacheEntries()
 	v1 := V1()
 	work := settings.Load().ForAgent("codex")
@@ -428,6 +432,7 @@ func entriesAt(ms []catalog.Model, after int, effort string) []any {
 			ApplyPatch: "freeform", Tools: []string{}, Modalities: []string{"text"},
 			Tiers: []tier{}, SearchTool: true, Parallel: true,
 			AutoReview: autoReview, EffectivePct: effectivePct,
+			UseResponsesLite: responsesLite && m.SupportsResponsesLite,
 		}
 		if e.AutoReview == settings.CodexAutoReviewSession {
 			e.AutoReview = m.ID
